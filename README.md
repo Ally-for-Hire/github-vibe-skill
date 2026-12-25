@@ -1,6 +1,7 @@
 # GitHub Vibe Skill
 
 [![Tests](https://github.com/Ally-for-Hire/github-vibe-skill/actions/workflows/test.yml/badge.svg)](https://github.com/Ally-for-Hire/github-vibe-skill/actions/workflows/test.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 
@@ -115,3 +116,7 @@ python github-vibe-skill/scripts/test_scaffold_worker_repo.py
 ```
 
 The guard tests make real commits in temporary repositories. They run on Linux, Windows and macOS.
+
+## License
+
+[MIT](LICENSE)
