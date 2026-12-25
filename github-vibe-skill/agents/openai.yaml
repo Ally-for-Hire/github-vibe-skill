@@ -1,4 +1,4 @@
 interface:
-  display_name: "Vibe"
-  short_description: "Create GitHub repos with secure Cloudflare Workers deployment"
-  default_prompt: "Create a GitHub repository scaffold with GitHub Actions that deploys securely to Cloudflare Workers."
+  display_name: "GitHub Vibe Skill"
+  short_description: "Stop bad commits from coding agents before they happen"
+  default_prompt: "Set up the vibe guard for this repository."

@@ -1,13 +1,13 @@
 # Troubleshooting
 
-Use this file when the `vibe` scaffold script, the generated Worker project,
+Use this file when the Worker scaffold script, the generated Worker project,
 or its GitHub Actions pipeline misbehaves. Each entry lists a symptom, the
 likely cause, and the fix. Start with `--doctor` for an environment check.
 
 ## First step for any failure
 
 ```bash
-python vibe/scripts/scaffold_worker_repo.py --doctor
+python github-vibe-skill/scripts/scaffold_worker_repo.py --doctor
 ```
 
 `--doctor` reports Python version, required CLIs (`git`, `gh`, `node`, `npm`),
@@ -130,7 +130,7 @@ protection rules in repo settings.
 
 When opening an issue or asking another agent for help, attach:
 
-1. Output of `python vibe/scripts/scaffold_worker_repo.py --doctor`.
+1. Output of `python github-vibe-skill/scripts/scaffold_worker_repo.py --doctor`.
 2. The exact failing command, including flags (redact tokens).
 3. The last ~20 lines of the failing CLI output.
 4. Whether you ran with `--dry-run` (no external state was changed) or
