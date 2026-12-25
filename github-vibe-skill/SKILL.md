@@ -1,6 +1,6 @@
 ---
 name: github-vibe-skill
-description: Set up, explain or respond to the vibe guard, a git hook that stops commits containing files the session never touched or rewritten line endings. Use when a commit prints "vibe guard", when the user wants safer commits from coding agents, or to create a GitHub repository that deploys a Cloudflare Worker.
+description: Set up, explain or respond to the vibe guard, git hooks that stop commits containing files the session never touched or rewritten line endings, and pushes that publish the home folder path. Use when a commit prints "vibe guard", when the user wants safer commits from coding agents, before making a private repository public, or to create a GitHub repository that deploys a Cloudflare Worker.
 ---
 
 # GitHub Vibe Skill
@@ -14,6 +14,18 @@ Nothing was committed. The message names the files.
 - **All of it is intended:** `git -c vibe.guard=off commit ...` skips the guard once. Tell the user when you do this.
 
 If a generated file is stopped often, suggest marking it `linguist-generated` in `.gitattributes`.
+
+## When the guard stops a push
+
+Nothing was pushed. Commits on their way to a public repository contain the path of this machine's home folder, which holds the user's account name.
+
+- If those commits are not public yet, take the path out of each one. A later commit that removes it does not help.
+- If an old branch or clone brought them back, use the current remote branch instead.
+- Ask the user before rewriting anything already pushed. `git -c vibe.guard=off push ...` skips the guard once. Tell the user when you do this.
+
+## Before making a repository public
+
+No push happens then, so run `python <skill>/scripts/guard.py audit` in the repository first. It searches all branches and tags.
 
 ## Set up
 

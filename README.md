@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-**A git guard for AI coding agents. It says nothing until a commit is about to go wrong.**
+**A git guard for AI coding agents. It says nothing until a commit or push is about to go wrong.**
 
 Git rarely tells an agent it made a mistake. Sweeping in someone else's half-finished file and rewriting every line ending
 in a file both exit with success. The usual answer is to give the agent more instructions, which cost attention on
@@ -51,12 +51,24 @@ flowchart TD
 
 Merges, rebases, exact moves and files marked `linguist-generated` are left alone.
 
+### Before a push
+
+A second check stops a push to a public repository when its new commits contain the path of your home folder, which
+gives away your account name. It reads every new commit and message, because deleting the path later leaves it in the
+history. Private repositories may hold it. If the guard cannot tell whether a repository is public, it stops and says so.
+
+Making a private repository public involves no push, so check it first:
+
+```sh
+python github-vibe-skill/scripts/guard.py audit
+```
+
 ## Does it help?
 
 The first version of this project was a skill with its own commit command. In 20 small trial runs, agents with it made
 no fewer mistakes than agents without it, and used more tool calls. It was removed.
 
-The guard was then checked by replaying its rules over 2,102 real commits made by coding agents:
+The commit checks were then tested by replaying them over 2,102 real commits made by coding agents:
 
 | | Commits |
 | --- | --- |
@@ -88,7 +100,9 @@ for Claude Code or `~/.codex/skills` for Codex. When updating, delete the old co
 
 - The check for unknown files needs a Claude Code session. Everywhere else, only line endings are checked.
 - It works by file name. If a session has named a file, someone else's edits inside it are not noticed.
-- It does not read content, run tests or look at pushes.
+- The push check looks for the home folder and nothing else. It is not a secret scanner. It asks the GitHub CLI whether a
+  repository is public.
+- It does not run your tests.
 
 ## Also included
 

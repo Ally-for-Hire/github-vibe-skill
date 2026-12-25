@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""A pre-commit guard for coding agents. It is silent unless something looks wrong.
+"""A git guard for coding agents. It is silent unless something looks wrong.
 
-    guard.py install [--here]     run before every commit, on this machine or in this repository
+    guard.py install [--here]     run before every commit and push, on this machine or in this repository
     guard.py uninstall [--here]
-    guard.py                      the hook itself, called by git
+    guard.py audit                search all history here for this machine's home folder, before making it public
+    guard.py                      the commit hook, called by git
+    guard.py push REMOTE URL      the push hook, called by git
 
 It stops a commit that
   * contains a file the agent's session has never named, or
   * rewrites the line endings of a file.
 
-Looking at a file by name is enough to clear it. A problem inside the guard never blocks a commit.
+It stops a push that would publish the path of this machine's home folder, in a file or a commit message.
+Private repositories may hold it.
+
+Looking at a file by name is enough to clear it. A problem inside the guard never blocks a commit or a push.
 """
 
 import json
@@ -113,22 +118,93 @@ def reasons():
     return out
 
 
-def hook():
+def home_path():
+    """Matches the home folder however it is written: C:\\Users\\me, /c/Users/me, /home/me, C--Users-me."""
+    parts = Path.home().parts
+    if len(parts) < 3:  # a shared home such as /root names nobody
+        return None
+    parent, name = re.escape(parts[-2]), re.escape(parts[-1])
+    return re.compile(rf"{parent}[/\\]+{name}(?![\w-])|{parent}-+{name}(?!\w)", re.IGNORECASE)
+
+
+def leaks(*revisions):
+    """Commits that add the home folder, as "commit file" or "commit message"."""
+    private = home_path()
+    if not private:
+        return []
+    found, commit, where = {}, "", ""
+    log = subprocess.Popen(["git", "log", "--format=%x00%h%n%B", "-p", "-U0", "--no-color", "--no-ext-diff",
+                            "--no-textconv", "--ignore-missing", *revisions, "--"], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+    with log:
+        for line in log.stdout:
+            if line.startswith("\0"):
+                commit, where = line[1:].strip(), "message"
+            elif line.startswith("diff --git "):
+                where = ""
+            elif line.startswith("+++ "):
+                where = line[4:].strip().removeprefix("b/")
+            if (where == "message" or line.startswith("+")) and private.search(line):
+                found[f"{commit} {where}"] = True
+    if log.returncode:
+        raise RuntimeError("git log failed")
+    return list(found)
+
+
+def visibility(url):
+    """PUBLIC, PRIVATE or INTERNAL, or "" when it cannot be told."""
+    if url.startswith("file://") or Path(url).exists():
+        return "PRIVATE"
     try:
-        found = reasons()
+        return subprocess.run(["gh", "repo", "view", url, "--json", "visibility", "-q", ".visibility"],
+                              capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def push_reasons(remote, url, updates):
+    if git("config", "--default", "on", "--get", "vibe.guard").strip() == "off":
+        return []
+    found = {}
+    for update in updates:
+        _, local, _, theirs = update.split()
+        if set(local) == {"0"}:  # deletes a branch
+            continue
+        known = [f"--remotes={remote}"] if set(theirs) == {"0"} else [theirs]
+        found.update(dict.fromkeys(leaks(local, "--not", *known)))
+    seen = visibility(url) if found else ""
+    if not found or seen in ("PRIVATE", "INTERNAL"):
+        return []
+    return [f"{url} is public." if seen else f"Could not tell whether {url} is public.",
+            f"These commits contain the path of this machine's home folder ({len(found)}):", *listing(list(found)),
+            "A later commit that removes it does not help, because history is published too.",
+            "Remove it from commits that are not public yet. Ask the user before rewriting anything already pushed."]
+
+
+def audit():
+    found = leaks("--branches", "--tags", "--remotes")
+    print("\n".join(["Commits that contain the path of this machine's home folder:", *found] if found
+                    else ["No commit contains the path of this machine's home folder."]))
+    return 1 if found else 0
+
+
+def hook(what, *push):
+    try:
+        found = push_reasons(*push, sys.stdin.read().splitlines()) if push else reasons()
     except Exception as error:  # the guard must never be the thing that blocks work
         print(f"vibe guard skipped: {error}", file=sys.stderr)
         return 0
     if not found:
         return 0
-    print("\n".join(["vibe guard: nothing was committed.", *found,
-                     "If all of this is intended: git -c vibe.guard=off commit ..."]), file=sys.stderr)
+    print("\n".join([f"vibe guard: nothing was {'pushed' if push else 'committed'}.", *found,
+                     f"If all of this is intended: git -c vibe.guard=off {what} ..."]), file=sys.stderr)
     return 1
 
 
 def setup(verb, scope):
     if verb == "uninstall":
-        subprocess.run(["git", "config", scope, "--remove-section", "hook.vibe"], capture_output=True)
+        for name in ("hook.vibe", "hook.vibe-push"):
+            subprocess.run(["git", "config", scope, "--remove-section", name], capture_output=True)
         print("vibe guard removed")
         return 0
     version = tuple(int(part) for part in re.findall(r"\d+", git("--version"))[:2])
@@ -138,6 +214,8 @@ def setup(verb, scope):
     command = f'"{Path(sys.executable).as_posix()}" "{Path(__file__).resolve().as_posix()}"'
     git("config", scope, "hook.vibe.command", command)
     git("config", scope, "hook.vibe.event", "pre-commit")
+    git("config", scope, "hook.vibe-push.command", command + " push")
+    git("config", scope, "hook.vibe-push.event", "pre-push")
     print("vibe guard installed for", "this repository" if scope == "--local" else "every repository on this machine")
     return 0
 
@@ -145,7 +223,11 @@ def setup(verb, scope):
 def main(args):
     sys.stderr.reconfigure(encoding="utf-8")
     if not args:
-        return hook()
+        return hook("commit")
+    if args[0] == "push" and len(args) == 3:
+        return hook("push", *args[1:])
+    if args == ["audit"]:
+        return audit()
     if args[0] in ("install", "uninstall") and args[1:] in ([], ["--here"]):
         return setup(args[0], "--local" if args[1:] else "--global")
     print(__doc__)

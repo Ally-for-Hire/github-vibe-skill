@@ -136,6 +136,39 @@ class GuardTest(unittest.TestCase):
         self.name("b.txt")
         self.assertEqual(self.commit_all().returncode, 0)
 
+    def push(self, url, theirs="0" * 40, *options):
+        """Calls the push hook as git does, for a machine whose home folder is /home/someone."""
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        home = str(self.root.parent / "home" / "someone")
+        env = dict(self.env, HOME=home, USERPROFILE=home, PATH=os.environ["PATH"])
+        return subprocess.run(["git", *options, "-c", f'alias.guard=!"{Path(sys.executable).as_posix()}" "{GUARD.as_posix()}" push',
+                               "guard", "origin", url], cwd=self.root, env=env, encoding="utf-8", capture_output=True,
+                              input=f"refs/heads/main {head} refs/heads/main {theirs}\n")
+
+    def test_push_stops_on_the_home_folder(self):
+        clean = self.git("rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(self.push("https://example.invalid/r.git").returncode, 0)
+        for text in ("C:\\\\Home\\\\someone\\\\x", "/home/someone", "C--Home-someone-x"):
+            self.write("tool.py", text + "\n")
+            self.git("add", ".")
+            self.git("-c", "vibe.guard=off", "commit", "-qm", "tool")
+            result = self.push("https://example.invalid/r.git", clean)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("tool.py", result.stderr)
+            self.git("reset", "-q", "--hard", clean)
+
+    def test_push_sees_history_and_messages_but_not_what_is_already_there(self):
+        self.git("-c", "vibe.guard=off", "commit", "--allow-empty", "-qm", "ran in /home/someone/x")
+        leaked = self.git("rev-parse", "HEAD").stdout.strip()
+        self.git("commit", "--allow-empty", "-qm", "later, near /home/someone-else and /home/someones")
+        result = self.push("https://example.invalid/r.git")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("(1)", result.stderr)
+        self.assertIn(f"{leaked[:7]} message", result.stderr)
+        self.assertEqual(self.push("https://example.invalid/r.git", leaked).returncode, 0)
+        self.assertEqual(self.push(str(self.root)).returncode, 0)
+        self.assertEqual(self.push("https://example.invalid/r.git", "0" * 40, "-c", "vibe.guard=off").returncode, 0)
+
     @unittest.skipIf(GIT < (2, 54), "git runs hooks from config since 2.54")
     def test_install_and_uninstall(self):
         (self.root / ".git" / "hooks" / "pre-commit").unlink()
@@ -143,7 +176,10 @@ class GuardTest(unittest.TestCase):
         self.write("theirs.txt", "x\n")
         run("install")
         self.assertEqual(self.commit_all().returncode, 1)
+        events = self.git("config", "--global", "--get-regexp", r"^hook\..*event$").stdout.split()
+        self.assertEqual(events[1::2], ["pre-commit", "pre-push"])
         run("uninstall")
+        self.assertEqual(self.git("config", "--global", "--get-regexp", "^hook", check=False).stdout, "")
         self.assertEqual(self.commit_all().returncode, 0)
 
 
