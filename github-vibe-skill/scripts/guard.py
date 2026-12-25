@@ -134,10 +134,11 @@ def leaks(*revisions):
         return []
     found, commit, where = {}, "", ""
     log = subprocess.Popen(["git", "log", "--format=%x00%h%n%B", "-p", "-U0", "--no-color", "--no-ext-diff",
-                            "--no-textconv", "--ignore-missing", *revisions, "--"], stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+                            "--no-textconv", "--text", "--ignore-missing", *revisions, "--"], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL)
     with log:
-        for line in log.stdout:
+        for raw in log.stdout:  # bytes, because text mode would also split binary files at a lone \r
+            line = raw.decode("utf-8", "replace")
             if line.startswith("\0"):
                 commit, where = line[1:].strip(), "message"
             elif line.startswith("diff --git "):

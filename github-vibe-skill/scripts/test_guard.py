@@ -157,6 +157,14 @@ class GuardTest(unittest.TestCase):
             self.assertIn("tool.py", result.stderr)
             self.git("reset", "-q", "--hard", clean)
 
+    def test_push_reads_binary_files(self):
+        self.write("tool.exe", "\0\1\r\0abc\r+++ x\r/home/someone/src/main.c\0")
+        self.git("add", ".")
+        self.git("-c", "vibe.guard=off", "commit", "-qm", "build")
+        result = self.push("https://example.invalid/r.git")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertRegex(result.stderr, r"\(1\):\n  [0-9a-f]{7,} tool\.exe\n")
+
     def test_push_sees_history_and_messages_but_not_what_is_already_there(self):
         self.git("-c", "vibe.guard=off", "commit", "--allow-empty", "-qm", "ran in /home/someone/x")
         leaked = self.git("rev-parse", "HEAD").stdout.strip()
